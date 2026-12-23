@@ -52,7 +52,7 @@ async function riffle(){
 if(busy)return
 busy=true
 const fan=$('.fan'),cards=[...fan.children],short=matchMedia('(prefers-reduced-motion:reduce)').matches
-picked=[];update()
+picked=[];page=0;update()
 fan.inert=true;fan.classList.add('mixing')
 $('header').inert=true
 const button=$('[data-do=shuffle]');button.disabled=true
@@ -64,23 +64,10 @@ shuffle()
 const ms=2360
 await Promise.all(cards.map((el,i)=>{
 if(short)return el.animate([{opacity:1},{opacity:.35},{opacity:1}],350).finished
-const base=getComputedStyle(el).transform
-const frames=[{offset:0,transform:base}]
-function pose(time,dx,dy,deg,z){
-frames.push({offset:time/ms,transform:'translate('+(-50+dx)+'%,'+dy+'%) rotate('+deg+'deg)',zIndex:z})
-}
-pose(305,0,-i*.16,0,i)
-for(let r=0;r<2;r++){
-const time=310+r*830,j=r?(i*3+2)%cards.length:i,side=j%2?1:-1
-const wait=390*j/(cards.length-1)
-pose(time+205,side*62,6-j*.22,side*5,j)
-pose(time+229+wait,side*62,6-j*.22,side*5,j)
-pose(time+307+wait,side*22,-7-j*.2,side*2,j+20)
-pose(time+388+wait,side*5,-j*.18,0,j+20)
-pose(time+810,0,-j*.18,0,j)
-}
-frames.push({offset:1,transform:base,zIndex:i})
-return el.animate(frames,{duration:shuffleMs,easing:'linear'}).finished
+const rect=el.getBoundingClientRect(),bounds=fan.getBoundingClientRect()
+const dx=bounds.left+bounds.width/2-rect.left-rect.width/2,dy=bounds.top+bounds.height/2-rect.top-rect.height/2
+const side=i%2?1:-1
+return el.animate([{transform:'none'},{transform:`translate(${dx}px,${dy}px) rotate(0deg)`,offset:.2},{transform:`translate(${dx+side*rect.width*.65}px,${dy}px) rotate(${side*8}deg)`,offset:.4},{transform:`translate(${dx}px,${dy}px)`,offset:.6},{transform:`translate(${dx-side*rect.width*.65}px,${dy}px)`,offset:.75},{transform:'none'}],{duration:shuffleMs,easing:'ease-in-out'}).finished
 }))
 }catch{ /* Older browsers still get a fresh hand. */ }
 finally{
