@@ -1,7 +1,7 @@
 const $=s=>document.querySelector(s),modal=$('dialog'),mobile=matchMedia('(max-width:740px)')
 function read(k,d){try{return JSON.parse(localStorage.getItem('ao-'+k))??d}catch{return d}}
 function write(k,v){try{localStorage.setItem('ao-'+k,JSON.stringify(v));return true}catch{return false}}
-let l=Number(read('lang',0)===1),light=read('light',false),picked=[],pool=[],report=false,notice,filter=0
+let l=Number(read('lang',0)===1),light=read('light',false),picked=[],pool=[],report=false,notice,filter=0,page=0
 const t=(a,b)=>l?b:a,valid=a=>Array.isArray(a)&&[3,6].includes(a.length)&&new Set(a).size===a.length&&a.every(i=>Number.isInteger(i)&&i>=0&&i<78)
 let saved=read('saved',[]);saved=Array.isArray(saved)?saved.filter(valid).slice(0,24):[]
 const paths={
@@ -21,18 +21,24 @@ function toast(s){clearTimeout(notice);$('#toast').textContent=s;notice=setTimeo
 function shuffle(){
 pool=deck.map(c=>c.i).filter(i=>!picked.includes(i))
 for(let i=pool.length-1;i;i--){const j=Math.floor(Math.random()*(i+1));[pool[i],pool[j]]=[pool[j],pool[i]]}}
+const pageSize=()=>mobile.matches?18:26
+function pageCards(cards,p,size){return cards.slice(p*size,(p+1)*size)}
 function deal(){
-const n=mobile.matches?7:13,ids=[...pool.slice(0,n)]
-for(const id of picked)if(!ids.includes(id))ids[ids.findLastIndex(x=>!picked.includes(x))]=id
-$('.fan').innerHTML=ids.map((id,i)=>`<button class="card" data-do="pick-${id}" style="--n:${i-(n-1)/2}" aria-label="${t('Card','कार्ड')} ${i+1}"><span class="back"></span></button>`).join('')
+const n=pageSize();page=Math.max(0,Math.min(page,Math.ceil(pool.length/n)-1));const ids=pageCards(pool,page,n)
+$('.fan').innerHTML=ids.map((id,i)=>`<button class="card" data-do="pick-${id}" aria-label="${t('Card','कार्ड')} ${page*n+i+1}"><span class="back"></span></button>`).join('')
+$('.deck-nav').innerHTML=`<button class="outline" data-do="prev" ${page===0?'disabled':''}>‹ ${t('Previous','पिछला')}</button><span role="status">${page*n+1}–${page*n+ids.length} / 78</span><button class="outline" data-do="next" ${(page+1)*n>=pool.length?'disabled':''}>${t('Next','अगला')} ›</button>`
 update()
 }
+function movePage(delta){page+=delta;deal()}
+let touchStart=null
+ document.addEventListener('touchstart',e=>{touchStart=e.target.closest('.fan')?[e.touches[0].clientX,e.touches[0].clientY]:null},{passive:true})
+ document.addEventListener('touchend',e=>{if(!touchStart||busy||report)return;const dx=e.changedTouches[0].clientX-touchStart[0],dy=e.changedTouches[0].clientY-touchStart[1];touchStart=null;if(Math.abs(dx)>55&&Math.abs(dx)>Math.abs(dy)*1.5)movePage(dx<0?1:-1)},{passive:true})
 function update(){
 document.querySelectorAll('.card').forEach(b=>{const j=picked.indexOf(+b.dataset.do.slice(5));b.classList.toggle('sel',j>=0);b.disabled=j<0&&picked.length===6;b.setAttribute('aria-pressed',j>=0);b.firstChild.innerHTML=j<0?'':'<b>'+(j+1)+'</b>'})
 $('.steps').innerHTML=positions().map((p,j)=>`<span><b class="${j<picked.length?'done':''}">${j<picked.length?'✓':j+1}</b>${p}</span>`).join('<i></i>')
 $('#view').disabled=picked.length!==6
 $('#view span').textContent=t('View reading','रीडिंग देखें')+' ('+picked.length+'/6)'
-$('.sub').textContent=picked.length===6?t('Your cards are ready. Tap a selected card to undo.','कार्ड तैयार हैं। चुनाव बदलने के लिए चुना कार्ड फिर छुएँ।'):picked.length?t('Choose '+(6-picked.length)+' more. Tap a selected card to undo.',(6-picked.length)+' और चुनें। हटाने के लिए चुना कार्ड फिर छुएँ।'):t('Take a deep breath and select 6 cards that draw you in.','एक गहरी साँस लें और अपनी पसंद के 6 कार्ड चुनें।')
+$('.sub').textContent=picked.length===6?t('Your cards are ready. Tap a selected card to undo.','कार्ड तैयार हैं। चुनाव बदलने के लिए चुना कार्ड फिर छुएँ।'):picked.length?t('Choose '+(6-picked.length)+' more. Tap a selected card to undo.',(6-picked.length)+' और चुनें। हटाने के लिए चुना कार्ड फिर छुएँ।'):t('Let your intuition guide you. Choose any 6 cards from all 78.','अपने अंतर्मन की आवाज़ सुनें। 78 कार्डों में से कोई भी 6 चुनें।')
 }
 const copyright=()=>t('© 2026 Ankahee Originals. All rights reserved.','© 2026 अनकही ओरिजिनल्स। सर्वाधिकार सुरक्षित।')
 const termsTitle=()=>t('License & use','लाइसेंस और उपयोग')
@@ -57,7 +63,7 @@ $('footer').innerHTML=`<div class="foot-tools"><span>${icon('lock')}${t('Private
 <div class="foot-brand"><img src="logo.png" alt="Ankahee Originals"><div><strong>${t('Every truth has an untold story.','हर सच की एक अनकही कहानी।')}</strong><p>${copyright()}</p></div>
 <div class="foot-links"><button data-do="terms">${termsTitle()}</button><a href="./LICENSE.txt" target="_blank" rel="noopener">${licenseLabel()}</a><a href="./THIRD-PARTY-NOTICES.txt" target="_blank" rel="noopener">${thirdLabel()}</a></div></div>`
 if(report){results();return}
-$('main').innerHTML=`<div class="orn">✦ &nbsp; ${t('Six-card tarot','छह कार्ड की टैरो रीडिंग')} &nbsp; ✦</div><h1>${t('Choose your cards','अपने कार्ड चुनें')}</h1><p class="sub" role="status"></p><div class="fan"></div><div class="steps"></div><div class="tools">${soundControl()}${button('shuffle','shuffle',t('Shuffle','फेंटें'),'outline big')}<button id="view" data-do="view" class="cta">${icon('star')}<span></span></button></div>`
+$('main').innerHTML=`<div class="orn">✦ &nbsp; ${t('Six-card tarot','छह कार्ड की टैरो रीडिंग')} &nbsp; ✦</div><h1>${t('Choose your cards','अपने कार्ड चुनें')}</h1><p class="sub" role="status"></p><div class="fan"></div><div class="deck-nav"></div><div class="steps"></div><div class="tools">${soundControl()}${button('shuffle','shuffle',t('Shuffle','फेंटें'),'outline big')}<button id="view" data-do="view" class="cta">${icon('star')}<span></span></button></div>`
 deal()
 }
 const themes=()=>t(['life direction','emotional connections','initiative','thoughts and communication','practical resources'],['जीवन की दिशा','भावनात्मक रिश्ते','पहल','सोच और संवाद','व्यावहारिक संसाधन'])
@@ -108,7 +114,7 @@ function isSaved(){return saved.some(a=>a.join()==picked.join())}
 function historyList(){show(t('Saved readings','सहेजी रीडिंग'),'<p>'+t('Only on this browser. Select a reading to reopen it.','केवल इस ब्राउज़र पर। खोलने के लिए रीडिंग चुनें।')+'</p>'+(saved.map((a,j)=>`<div class="history"><button data-do="open-${j}">${a.map(i=>deck[i].name[l]).join(' → ')}</button>${button('delete-'+j,'close',t('Remove','हटाएँ'))}</div>`).join('')||t('No readings saved yet.','अभी कोई रीडिंग नहीं है।')))}
 function persist(next){if(write('saved',next)){saved=next;return true}modal.close();toast(t('Storage unavailable','संग्रहण उपलब्ध नहीं है'));return false}
 function reveal(){report=true;render();window.scrollTo(0,0);$('h1').focus({preventScroll:true})}
-function reset(){picked=[];shuffle();report=false;render();window.scrollTo(0,0)}
+function reset(){page=0;picked=[];shuffle();report=false;render();window.scrollTo(0,0)}
 function share(){
 const {cards,summary,qs,flow}=interpret(),text=t('My tarot reading','मेरी टैरो रीडिंग')+' · Ankahee Originals\n'+flow+'\n'+summary+'\n\n'+cards.map((x,i)=>positions()[i]+' · '+x.name[l]+'\n'+letterText(x,i)).join('\n\n')+'\n\n'+note()+'\n'+copyright()
 const fallback=()=>{show(t('Copy your reading','रीडिंग कॉपी करें'),'<textarea readonly style="width:100%;height:45vh"></textarea>');$('textarea').value=text;$('textarea').select()}
@@ -124,7 +130,9 @@ case 'new':reset();break
 case 'theme':light=!light;write('light',light);document.body.classList.toggle('light',light);btn.innerHTML=icon(light?'moon':'sun');btn.ariaLabel=light?t('Dark mode','डार्क मोड'):t('Light mode','लाइट मोड');break
 case 'hi':case 'en':l=+(op==='hi');write('lang',l);render();break
 case 'pick':if(picked.includes(i))picked.splice(picked.indexOf(i),1);else if(picked.length<6)picked.push(i);update();break
-case 'shuffle':riffle();break
+case 'prev':movePage(-1);break
+case 'next':movePage(1);break
+case 'shuffle':if(!picked.length||confirm(t('Shuffle all 78 cards and clear your selection?','सभी 78 कार्ड फेंटें और चुनाव हटाएँ?')))riffle();break
 case 'sound':toggleSound();break
 case 'view':if(picked.length===6&&valid(picked))reveal();break
 case 'jump':$('#d'+i).scrollIntoView({block:'center'});break
@@ -137,7 +145,7 @@ case 'save':if(!isSaved()&&saved.length>=24)return toast(t('Remove a saved readi
 if(persist(isSaved()?saved.filter(a=>a.join()!=picked.join()):[picked.slice(),...saved])){results();toast(isSaved()?t('Saved on this device','डिवाइस पर सहेजा गया'):t('Removed','हटाया गया'))}break
 case 'delete':if(persist(saved.filter((_,j)=>i!==j))){historyList();if(report)results()}break
 case 'open':picked=saved[i].slice();modal.close();reveal();break
-case 'help':show(t('How it works','यह कैसे काम करता है'),t('We shuffle all 78 cards on your device and offer a random hand. Tap six cards for past, present, challenge, strength, guidance and a possible future. Tap again to undo. Shuffle clears your picks and deals a fresh hand. Select View reading to reveal all six.','सभी 78 कार्ड आपके डिवाइस पर फेंटकर उनमें से कुछ दिखाए जाते हैं। अतीत, वर्तमान, चुनौती, शक्ति, मार्गदर्शन और संभावित भविष्य के लिए क्रम से छह चुनें। हटाने के लिए फिर छुएँ। फेंटने से चुनाव मिटेगा। छहों देखने के लिए रीडिंग देखें दबाएँ।')+'<p>'+note()+'</p><p>'+t('We use upright Rider–Waite–Smith illustrations by Pamela Colman Smith and original symbolic interpretations.','पामेला कोलमैन स्मिथ के राइडर–वेट–स्मिथ चित्र सीधे रूप में और मौलिक प्रतीकात्मक व्याख्याएँ इस्तेमाल होती हैं।')+'</p>');break
+case 'help':show(t('How it works','यह कैसे काम करता है'),t('We shuffle all 78 cards on your device and let you browse the complete deck. Tap six cards for past, present, challenge, strength, guidance and a possible future. Tap again to undo. Shuffle clears your picks and reorders the complete deck. Select View reading to reveal all six.','सभी 78 कार्ड आपके डिवाइस पर फेंटकर सभी कार्ड पन्नों में दिखाए जाते हैं। अतीत, वर्तमान, चुनौती, शक्ति, मार्गदर्शन और संभावित भविष्य के लिए क्रम से छह चुनें। हटाने के लिए फिर छुएँ। फेंटने से चुनाव मिटेगा। छहों देखने के लिए रीडिंग देखें दबाएँ।')+'<p>'+note()+'</p><p>'+t('We use upright Rider–Waite–Smith illustrations by Pamela Colman Smith and original symbolic interpretations.','पामेला कोलमैन स्मिथ के राइडर–वेट–स्मिथ चित्र सीधे रूप में और मौलिक प्रतीकात्मक व्याख्याएँ इस्तेमाल होती हैं।')+'</p>');break
 case 'terms':terms();break
 case 'privacy':show(t('Privacy','गोपनीयता'),t('No forms, analytics or tracking cookies in this app. A private preview may require a host login. Language, theme and sound preferences stay in your browser. Readings stay in memory unless you save them here or export them. Remove saved readings under Saved. Like any website, the host may log connection details and requests for card images. Sharing sends the reading text to your chosen app or copies it to your clipboard.','ऐप में कोई फ़ॉर्म या ट्रैकिंग नहीं है। निजी प्रीव्यू के लिए होस्ट लॉगिन माँग सकता है। भाषा, थीम और ध्वनि की पसंद ब्राउज़र में रहती है। रीडिंग केवल आपके सहेजने या डाउनलोड करने पर रहती है। सहेजी रीडिंग सूची से हटा सकते हैं। होस्ट कनेक्शन और कार्ड के चित्रों के अनुरोध दर्ज कर सकता है। साझा करने पर पाठ चुने ऐप में जाता है या क्लिपबोर्ड पर कॉपी होता है।'));break
 }})
